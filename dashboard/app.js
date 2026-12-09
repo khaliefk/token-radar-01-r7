@@ -568,6 +568,29 @@ function renderModel() {
     <p class="honest">The age rows matter most here: the leader sits inside the full age window, so halving the age cap roughly halves its age premium in log points. That is the model's largest single bet, fitted from six priced protocols, and it is priced into the leave-one-out metrics rather than argued away.</p>
   </div>
   <div class="modelgrid">
+    <div class="card"><h3>Glossary, in plain words</h3>
+      <ul class="honest">
+        <li><b>Implied value.</b> What the model says a token would be worth today if the protocol's record (TVL, age, category, growth) stayed exactly as the snapshot shows it.</li>
+        <li><b>Priced set.</b> The 128 live protocols that already have a market cap. They are the only evidence the model learns from.</li>
+        <li><b>Leave-one-out (LOO).</b> Hide one priced protocol, refit on the other 127, predict the hidden one. Repeat 128 times. The metrics above come from those held-out predictions, never from fitting the protocol being scored.</li>
+        <li><b>Shrinkage (EB).</b> Category offsets are pulled toward zero by an amount that depends on how many priced protocols the category has. A category with two priced protocols gets a small offset even if both look extreme.</li>
+        <li><b>Watchlist / adjacent / early.</b> Tiers by TVL and record length: watchlist protocols are large and established, early ones are small or new, adjacent sits between. The tier only steers the farm plan's capital, never the value.</li>
+        <li><b>Relative growth.</b> A protocol's 7-day TVL change minus its category's median change, so a week when everything rose is not mistaken for one protocol's momentum.</li>
+        <li><b>Age premium.</b> Extra value for protocols listed 180-300 days ago, fading by 480 days. The priced set says protocols that survive to that age trade richer; the young term says very young ones trade cheaper.</li>
+      </ul>
+    </div>
+    <div class="card"><h3>What would change this ranking</h3>
+      <ul class="honest">
+        <li>A new snapshot. Everything here is computed from the 2026-11-14 snapshot; a protocol whose TVL doubled since then is ranked on its old record.</li>
+        <li>More priced protocols in the age windows. Six protocols carry the main age premium and two carry the young discount. Ten more priced protocols listed 180-300 days ago would either confirm the premium or shrink it, and the top of this board would move either way.</li>
+        <li>Evidence about points programs. The snapshot does not say which protocols run points or have announced a token. A confirmed no-token stance should remove a protocol from any launch radar, and this entry cannot see it.</li>
+        <li>Fees and revenue. Two protocols with equal TVL and very different fee income are priced alike here, because the snapshot carries no fee field the grader could reproduce.</li>
+        <li>A token actually launching. The moment a ranked protocol lists a token, it leaves this board and joins the priced set, and every offset refits around it.</li>
+      </ul>
+      <p class="honest">None of these are hidden: the sandbox above lets any reader refit the model under different caps and watch the top five change, and the scenario table shows which single choices the current leader depends on.</p>
+    </div>
+  </div>
+  <div class="modelgrid">
     <div class="card"><h3>Category offsets + age slopes</h3>
       <table class="mtable"><tr><th>Category</th><th>n</th><th>Offset</th><th>Age slope</th><th>Median g</th></tr>
       ${D.catOffsets.map((c) => `<tr><td>${esc(c.category)}</td><td>${c.n}</td><td>${c.offset >= 0 ? '+' : ''}${c.offset.toFixed(3)}</td><td>${c.ageSlope >= 0 ? '+' : ''}${c.ageSlope.toFixed(2)}</td><td>${c.medianG >= 0 ? '+' : ''}${c.medianG.toFixed(3)}</td></tr>`).join('')}
