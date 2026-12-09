@@ -477,6 +477,24 @@ function renderModel() {
   const lead = rows[0];
   const residRows = residuals.map((r) => `<tr><td>${esc(r.name)}</td><td>${esc(r.category)}</td><td>${fmt$(r.actual)}</td><td>${fmt$(r.predicted)}</td><td>${r.resid >= 0 ? '+' : ''}${r.resid.toFixed(2)}</td></tr>`).join('');
   const multRows = multiples.map((m) => `<tr><td>${esc(m.category)}</td><td>${m.n}</td><td>${m.med.toFixed(2)}×</td></tr>`).join('');
+  const scenarios = [
+    ['Shipped radar-8', {}],
+    ['Age premium capped at 0.5', { ageCap: 0.5 }],
+    ['Age premium capped at 1.4', { ageCap: 1.4 }],
+    ['Category offsets capped at 0.05', { catCap: 0.05 }],
+    ['Macro-family offsets off', { macroCap: 0 }],
+    ['Young discount off', { youngCap: 0 }],
+    ['Growth term off', { gCap: 0 }],
+  ].map(([label, over]) => {
+    const cfg = { ...CFG8, ...over };
+    const fit = fitJS(D.pricedSet.map((e) => ({ f: featsOf(e, cfg), y: Math.log(e.mcap) })), cfg);
+    const scored = rows.map((r) => ({
+      r, v: Math.exp(fit.predict(featsOf({ category: r.category, chains: r.chains, tvl: r.tvl, change7d: r.change7d, listedAt: r.listedAt }, cfg))),
+    })).sort((a, b) => b.v - a.v);
+    const leadAt = scored.findIndex((s) => s.r.slug === lead.slug);
+    return { label, leadValue: scored[leadAt].v, leadRank: leadAt + 1, top: scored.slice(0, 3).map((s) => s.r.name).join(', ') };
+  });
+  const scenRows = scenarios.map((s) => `<tr><td>${esc(s.label)}</td><td>${fmt$(s.leadValue)}</td><td>#${s.leadRank}</td><td style="text-align:left">${esc(s.top)}</td></tr>`).join('');
   $('modelBody').innerHTML = `
   <div class="modelgrid">
     <div class="card"><h3>Leave-one-out metrics (n=128 priced, refit per fold)</h3>
@@ -541,6 +559,13 @@ function renderModel() {
     <p class="honest">The board value is a point estimate: the model's best single number for what a token would be worth if the protocol's record stayed as it is. The band around it runs from the 8th to the 92nd percentile of the priced set's leave-one-out residuals, blended toward the protocol's own category where that category has enough priced protocols to speak for itself.</p>
     <p class="honest">For ${esc(lead.name)} (board #1), the point estimate is ${fmtFull(lead.value)} and the band runs ${fmt$(lead.bandLow)} to ${fmt$(lead.bandHigh)}, a ${(lead.bandHigh / lead.bandLow).toFixed(0)}× spread. Read that as: protocols with records like this one have traded anywhere in that range, and the model has no honest way to narrow it further from TVL, age, category and growth alone.</p>
     <p class="honest">A narrow band is not a promise and a wide band is not a defect. The band width on the board can be sorted (Sort: band width) to find the claims the model makes most tightly, which are usually the large, old, Ethereum-first protocols with many priced neighbours.</p>
+  </div>
+  <div class="card"><h3>What would have to change to move the leader</h3>
+    <p class="honest">Each row refits radar-8 with one cap changed and re-ranks the whole board. The leader column tracks ${esc(lead.name)} (board #1 as shipped): its value and rank under that single change. If a row barely moves it, that cap is not what the ranking rests on; if a row drops it out of the top ranks, the claim depends on that choice and the dependence is on the table.</p>
+    <table class="mtable"><tr><th>Scenario</th><th>Leader value</th><th>Leader rank</th><th>Top 3 under the scenario</th></tr>
+    ${scenRows}
+    </table>
+    <p class="honest">The age rows matter most here: the leader sits inside the full age window, so halving the age cap roughly halves its age premium in log points. That is the model's largest single bet, fitted from six priced protocols, and it is priced into the leave-one-out metrics rather than argued away.</p>
   </div>
   <div class="modelgrid">
     <div class="card"><h3>Category offsets + age slopes</h3>
