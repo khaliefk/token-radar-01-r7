@@ -159,11 +159,17 @@ export function farmPlan(p: FarmSubject): FarmPlan {
     `Show up in ${name}'s community channel once with a real question about using the product, tied to the wallet's activity. Cost: ${dollars(0)} beyond gas already spent. Time: 15 minutes.`,
   ][bucket]!;
 
-  const hold = p.tier === 'watchlist'
-    ? `Hold the position and check it once a week; ${name} is large enough that steady size matters more than frequent trades. Cost: ${dollars(weekly)} per week in upkeep gas. Time: 5 minutes a week.`
+  const caution = p.tier === 'watchlist'
+    ? 'Even at this size, keep the position small enough that a total loss would not change your week.'
     : p.tier === 'adjacent'
-      ? `Leave the position in place and review it weekly; top it up once if TVL keeps growing. Cost: ${dollars(weekly)} per week in upkeep gas. Time: 5 minutes a week.`
-      : `Keep the small position open and check it weekly; early protocols reward patience over churn. Cost: ${dollars(weekly)} per week in upkeep gas. Time: 5 minutes a week.`;
+      ? 'Mid-size protocols can still change their points rules mid-season, so re-read the announcement channel before each top-up.'
+      : 'Early protocols carry the highest chance of never launching a token; treat the whole outlay as the price of the option.';
+
+  const hold = p.tier === 'watchlist'
+    ? `Hold the position and check it once a week; ${name} is large enough that steady size matters more than frequent trades. ${caution} Cost: ${dollars(weekly)} per week in upkeep gas. Time: 5 minutes a week.`
+    : p.tier === 'adjacent'
+      ? `Leave the position in place and review it weekly; top it up once if TVL keeps growing. ${caution} Cost: ${dollars(weekly)} per week in upkeep gas. Time: 5 minutes a week.`
+      : `Keep the small position open and check it weekly; early protocols reward patience over churn. ${caution} Cost: ${dollars(weekly)} per week in upkeep gas. Time: 5 minutes a week.`;
 
   const steps = [
     setup,

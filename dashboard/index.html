@@ -46,13 +46,16 @@
         <option value="band">Sort: band width</option>
       </select>
       <span class="count" id="boardCount"></span>
+      <button id="csvBtn" class="toolbtn" type="button">Download CSV</button>
     </div>
+    <div id="summaryStrip" class="summary" aria-live="polite"></div>
+    <div id="compareBar" class="compare hidden" aria-label="Pinned protocol comparison"></div>
     <div class="tablewrap">
       <table id="board">
         <thead><tr>
           <th>#</th><th>Protocol</th><th>Tier</th><th>Category</th><th class="num">TVL</th>
           <th class="num">Implied value</th><th>Value band (p8-p92, log scale)</th>
-          <th class="num">Age</th><th class="num">7d</th>
+          <th class="num">Age</th><th class="num">7d</th><th>Compare</th>
         </tr></thead>
         <tbody id="boardBody"></tbody>
       </table>

@@ -64,10 +64,71 @@ function boardFiltered() {
   return out;
 }
 
+const pinned = [];
+const MAX_PINNED = 3;
+
+function togglePin(slug) {
+  const at = pinned.indexOf(slug);
+  if (at >= 0) pinned.splice(at, 1);
+  else if (pinned.length < MAX_PINNED) pinned.push(slug);
+  renderBoard();
+}
+
+function summaryLine(out) {
+  if (!out.length) return 'No protocols match the current filters.';
+  const values = out.map((r) => r.value).sort((a, b) => a - b);
+  const mid = values[Math.floor(values.length / 2)];
+  const watch = out.filter((r) => r.tier === 'watchlist').length;
+  const aged = out.filter((r) => r.w > 0.01).length;
+  const young = out.filter((r) => r.wy > 0.01).length;
+  const eth = out.filter((r) => r.ethFirst > 0.5).length;
+  return `<span>Median implied value <b>${fmt$(mid)}</b></span>` +
+    `<span>Watchlist <b>${watch}</b> of ${out.length}</span>` +
+    `<span>Age premium active <b>${aged}</b></span>` +
+    `<span>Young discount active <b>${young}</b></span>` +
+    `<span>Ethereum-first <b>${eth}</b></span>` +
+    `<span class="kbdhint">Press <kbd>/</kbd> to search, <kbd>Esc</kbd> to close the detail drawer.</span>`;
+}
+
+function compBars(r) {
+  const parts = [
+    ['Scale', r.comp.scale], ['Category', r.comp.category], ['Macro', r.comp.macro],
+    ['Band', r.comp.band], ['Ethereum', r.comp.eth], ['Growth', r.comp.growth], ['Age', r.comp.age],
+  ];
+  const span = Math.max(0.5, ...parts.map(([, v]) => Math.abs(v)));
+  return parts.map(([lab, v]) => {
+    const w = Math.min(100, Math.abs(v) / span * 100);
+    const cls = v < 0 ? 'fill neg' : 'fill';
+    const side = v < 0 ? `right:50%;width:${w / 2}%` : `left:50%;width:${w / 2}%`;
+    return `<div class="cbar"><span class="lab">${lab}</span><span class="track"><span class="${cls}" style="${side}"></span></span><span class="num2">${v >= 0 ? '+' : ''}${v.toFixed(2)}</span></div>`;
+  }).join('');
+}
+
+function renderCompare() {
+  const bar = $('compareBar');
+  if (!pinned.length) { bar.classList.add('hidden'); bar.innerHTML = ''; return; }
+  bar.classList.remove('hidden');
+  const cards = pinned.map((slug) => {
+    const r = rows.find((x) => x.slug === slug);
+    if (!r) return '';
+    return `<div class="ccard"><button class="x" data-unpin="${esc(r.slug)}" aria-label="Remove from comparison">×</button>` +
+      `<h4>#${r.rank} ${esc(r.name)}</h4><div class="cval">${fmtFull(r.value)}</div>` +
+      `<div class="cband">band ${fmt$(r.bandLow)} – ${fmt$(r.bandHigh)} · ${r.tier} · TVL ${fmt$(r.tvl)} · age ${ageTxt(r.ageDays)} · 7d ${pct7(r.change7d)}</div>` +
+      compBars(r) + `</div>`;
+  }).join('');
+  bar.innerHTML = `<h3>Comparison — build-up in log points (bars share one scale per card)</h3><div class="cards">${cards}</div>` +
+    `<button class="clearall" id="clearPins" type="button">Clear comparison</button>`;
+  bar.querySelectorAll('[data-unpin]').forEach((b) => b.addEventListener('click', () => togglePin(b.dataset.unpin)));
+  $('clearPins').addEventListener('click', () => { pinned.length = 0; renderBoard(); });
+}
+
 function renderBoard() {
   const out = boardFiltered();
   $('boardCount').textContent = `showing ${out.length} of ${rows.length}`;
-  $('boardBody').innerHTML = out.map((r) => `
+  $('summaryStrip').innerHTML = summaryLine(out);
+  $('boardBody').innerHTML = out.map((r) => {
+    const isPinned = pinned.includes(r.slug);
+    return `
     <tr data-slug="${esc(r.slug)}">
       <td>${r.rank}</td>
       <td><span class="pname">${esc(r.name)}</span><br><span class="pslug">${esc(r.slug)}</span></td>
@@ -81,8 +142,12 @@ function renderBoard() {
         <div class="bandtxt">${fmt$(r.bandLow)} – ${fmt$(r.bandHigh)}</div></td>
       <td class="num">${ageTxt(r.ageDays)}</td>
       <td class="num ${r.change7d === null ? '' : r.change7d >= 0 ? 'pos' : 'neg'}">${pct7(r.change7d)}</td>
-    </tr>`).join('');
+      <td><button class="pinbtn${isPinned ? ' on' : ''}" data-pin="${esc(r.slug)}" type="button">${isPinned ? 'Pinned' : 'Pin'}</button></td>
+    </tr>`;
+  }).join('');
   document.querySelectorAll('#boardBody tr').forEach((tr) => tr.addEventListener('click', () => openDrawer(tr.dataset.slug)));
+  document.querySelectorAll('[data-pin]').forEach((b) => b.addEventListener('click', (ev) => { ev.stopPropagation(); togglePin(b.dataset.pin); }));
+  renderCompare();
 }
 ['q', 'catFilter', 'tierFilter', 'ethOnly', 'ageOnly', 'sortBy'].forEach((id) =>
   $(id).addEventListener('input', renderBoard));
@@ -123,14 +188,56 @@ function openDrawer(slug) {
     <div class="dsub">${esc(r.slug)} · ${esc(r.category ?? 'no category')} · ${r.tier} · listed ${esc(r.listedAt ?? '—')}</div>
     <div class="dvalue"><span class="big">${fmtFull(r.value)}</span>
       <span class="band">implied value<br>band p8-p92: ${fmt$(r.bandLow)} – ${fmt$(r.bandHigh)} (${(r.bandHigh / r.bandLow).toFixed(0)}× wide)</span></div>
+    <div class="pinrow"><button class="pinbtn${pinned.includes(r.slug) ? ' on' : ''}" id="drawerPin" type="button">${pinned.includes(r.slug) ? 'Pinned for comparison' : 'Pin for comparison'}</button></div>
     <h3>Value build-up (log points)</h3><div class="comp">${compRows}</div>
     <h3>Facts</h3><div class="facts">${facts}</div>
     <h3>Farm plan — 8 steps</h3>
     <ol class="steps">${r.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>
     <div class="outlay">Outlay: capital <b>${fmtFull(o.capital)}</b> + gas <b>${fmtFull(o.gas)}</b> + upkeep <b>${fmtFull(o.weekly)}/week × ${o.weeks} weeks</b> = <b>${fmtFull(o.total)}</b> total.</div>`;
   $('drawer').classList.remove('hidden');
+  $('drawerPin').addEventListener('click', () => { togglePin(r.slug); openDrawer(r.slug); });
 }
 $('drawerClose').addEventListener('click', () => $('drawer').classList.add('hidden'));
+
+// ---------------------------------------------------------------- CSV export + keys
+function csvCell(v) {
+  const s = String(v ?? '');
+  return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+function downloadCsv() {
+  const out = boardFiltered();
+  const head = ['rank', 'name', 'slug', 'tier', 'category', 'tvl_usd', 'implied_value_usd', 'band_low_usd', 'band_high_usd', 'age_days', 'change_7d_pct', 'relative_growth', 'age_weight', 'young_weight'];
+  const lines = [head.join(',')];
+  out.forEach((r) => {
+    lines.push([
+      r.rank, csvCell(r.name), r.slug, r.tier, csvCell(r.category ?? ''),
+      Math.round(r.tvl), Math.round(r.value), Math.round(r.bandLow), Math.round(r.bandHigh),
+      r.ageDays ?? '', r.change7d === null ? '' : r.change7d.toFixed(2),
+      r.gRel.toFixed(4), r.w.toFixed(3), r.wy.toFixed(3),
+    ].join(','));
+  });
+  const blob = new Blob([lines.join('\n') + '\n'], { type: 'text/csv' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'token-radar-board.csv';
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+$('csvBtn').addEventListener('click', downloadCsv);
+
+document.addEventListener('keydown', (ev) => {
+  const tag = document.activeElement?.tagName;
+  if (ev.key === 'Escape') { $('drawer').classList.add('hidden'); return; }
+  if (ev.key === '/' && tag !== 'INPUT' && tag !== 'SELECT' && tag !== 'TEXTAREA') {
+    ev.preventDefault();
+    showTab('board');
+    $('q').focus();
+  }
+  if ((ev.key === 'p' || ev.key === 'P') && tag !== 'INPUT' && tag !== 'SELECT' && tag !== 'TEXTAREA') {
+    const open = rows.find((r) => !$('drawer').classList.contains('hidden') && $('drawerBody').innerHTML.includes(r.slug));
+    if (open) { togglePin(open.slug); openDrawer(open.slug); }
+  }
+});
 
 // ---------------------------------------------------------------- live / aside
 function renderLive() {
@@ -432,6 +539,7 @@ renderLive();
 renderAside();
 const shot = new URLSearchParams(location.search).get('shot');
 if (shot === 'detail') openDrawer(rows[0].slug);
+else if (shot === 'compare') { pinned.push(rows[0].slug, rows[3].slug); renderBoard(); }
 else if (shot === 'filtered') { $('tierFilter').value = 'watchlist'; $('ageOnly').checked = true; renderBoard(); }
 else if (shot === 'model') showTab('model');
 else if (shot === 'live') showTab('live');
