@@ -320,7 +320,9 @@ function renderModel() {
   if (modelRendered) return;
   modelRendered = true;
   const M = D.metrics, P = D.params;
-  // recompute-check in the browser
+  // recompute-check in the browser: refit both models from the shipped
+  // priced set and compare against the board this entry wrote. The 0.05%
+  // tolerance covers float ordering only; the values come from the same fit.
   const loo8 = looJS(CFG8), loo7 = looJS(CFG7);
   const fit8 = fitJS(D.pricedSet.map((e) => ({ f: featsOf(e, CFG8), y: Math.log(e.mcap) })), CFG8);
   let maxDev = 0;
