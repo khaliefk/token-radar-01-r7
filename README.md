@@ -75,3 +75,39 @@ Node 22, standard library only. The run writes `board.json`, `data.js`, the dash
 - `dashboard/` — the page: board with filters, detail drawer, Live and Set aside tabs, Model tab with the in-browser refit and sandbox.
 - `screenshots/` — board, detail, filtered and model views at 1440×900.
 - `vendor/makefun-board.ts` — the kit's dossier builder, unchanged.
+
+## Reading the dashboard
+
+The Board tab is the ranking itself: 198 pre-token protocols ordered by
+implied value, each with its p8-p92 band drawn on a log scale. The filters
+narrow by category, tier, Ethereum-first chains and active age premium, and
+the summary strip above the table restates the filtered set's median value
+and how many rows carry each model term. Any row can be pinned; up to three
+pinned protocols are compared side by side with their value build-ups drawn
+as bars on a shared scale, and the filtered board downloads as CSV.
+
+The detail drawer (click a row) shows where a value comes from: seven
+build-up components in log points, the snapshot facts behind them, and an
+eight-step farm plan whose costs and times add up to the printed outlay.
+
+The Model tab is the audit trail. It refits both radar-8 and the previous
+radar-7 in the browser from the priced set shipped with the entry, re-derives
+every board value, and prints the largest deviation (0.000% at the time of
+writing). Below the metrics it shows the age premium curve with the priced
+ages as a rug, the ten largest leave-one-out misses, the raw
+market-cap-to-TVL multiples the offsets are fitted from, a plain-words
+reading of the band worked through the current leader, and a scenario table
+that refits the model with one cap changed at a time so a reader can see
+which choices the ranking rests on. The sandbox at the bottom refits under
+reader-chosen caps and re-ranks live.
+
+## Reproduce
+
+Run the entrypoint against the kit snapshot:
+
+    mkdir -p out
+    MAKEFUN_OUTPUT_DIR=out node main.ts --input <kit>/input/snapshot.json
+
+Two runs write byte-identical board.json, data.js and dossier.json. The
+console prints the headline comparison: radar-8 LOO Spearman 0.5869 against
+radar-7 0.5574, paired bootstrap P(radar-8 better) 97.9%.
