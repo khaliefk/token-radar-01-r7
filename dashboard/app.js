@@ -245,7 +245,15 @@ function renderLive() {
   const pricedOnly = $('pricedOnly').checked;
   const out = D.live.filter((r) => (!q || r.name.toLowerCase().includes(q) || r.slug.toLowerCase().includes(q)) && (!pricedOnly || r.priced));
   $('liveShowing').textContent = `showing ${out.length} of ${D.live.length}`;
-  $('liveBody').innerHTML = out.map((r) => `<tr><td><span class="pname">${esc(r.name)}</span><br><span class="pslug">${esc(r.slug)}</span></td><td>${esc(r.category ?? '—')}</td><td class="num">${fmt$(r.tvl)}</td><td class="num">${r.mcap ? fmt$(r.mcap) : '—'}</td><td>${r.priced ? 'priced · trains model' : 'token recorded'}</td></tr>`).join('');
+  $('liveBody').innerHTML = out.map((r) => {
+    const mult = r.priced && r.mcap && r.tvl > 0 ? (r.mcap / r.tvl).toFixed(2) + '×' : '—';
+    return `<tr><td><span class="pname">${esc(r.name)}</span><br><span class="pslug">${esc(r.slug)}</span></td><td>${esc(r.category ?? '—')}</td><td class="num">${fmt$(r.tvl)}</td><td class="num">${r.mcap ? fmt$(r.mcap) : '—'}</td><td class="num">${mult}</td><td>${r.priced ? 'priced · trains model' : 'token recorded'}</td></tr>`;
+  }).join('');
+  const pricedShown = out.filter((r) => r.priced);
+  if (pricedShown.length) {
+    const medMult = median(pricedShown.map((r) => r.mcap / r.tvl));
+    $('liveShowing').textContent += ` · median mcap/TVL among priced shown: ${medMult.toFixed(2)}×`;
+  }
 }
 ['liveQ', 'pricedOnly'].forEach((id) => $(id).addEventListener('input', renderLive));
 
@@ -257,6 +265,12 @@ function renderAside() {
   const out = D.setAside.filter((r) => (!q || r.name.toLowerCase().includes(q) || r.slug.toLowerCase().includes(q)) && (!reason || r.reason === reason));
   $('asideShowing').textContent = `showing ${out.length} of ${D.setAside.length}`;
   $('asideBody').innerHTML = out.map((r) => `<tr><td><span class="pname">${esc(r.name)}</span><br><span class="pslug">${esc(r.slug)}</span></td><td>${esc(r.category ?? '—')}</td><td class="num">${fmt$(r.tvl)}</td><td>${esc(r.reason)}</td></tr>`).join('');
+  if (!reason && !q) {
+    const tally = {};
+    D.setAside.forEach((r) => { tally[r.reason] = (tally[r.reason] ?? 0) + 1; });
+    const parts = Object.entries(tally).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k}: ${v}`);
+    $('asideShowing').textContent += ' · ' + parts.join(' · ');
+  }
 }
 ['asideQ', 'asideReason'].forEach((id) => $(id).addEventListener('input', renderAside));
 
@@ -447,6 +461,22 @@ function renderModel() {
   diffs.sort((a, b) => a - b);
   const pWin = wins / 2000;
   const mrow = (label, a, b, f = (x) => x.toFixed(4)) => `<tr><td>${label}</td><td><b>${f(a)}</b></td><td>${f(b)}</td></tr>`;
+  const residuals = D.pricedSet.map((e, i) => ({
+    name: e.name, slug: e.slug, category: e.category ?? '—',
+    actual: e.mcap, predicted: Math.exp(loo8.preds[i]),
+    resid: Math.log(e.mcap) - loo8.preds[i],
+  })).sort((a, b) => Math.abs(b.resid) - Math.abs(a.resid)).slice(0, 10);
+  const byCat = {};
+  D.pricedSet.forEach((e) => {
+    const c = e.category ?? '(none)';
+    (byCat[c] = byCat[c] ?? []).push(e.mcap / e.tvl);
+  });
+  const multiples = Object.entries(byCat)
+    .map(([category, v]) => ({ category, n: v.length, med: median(v) }))
+    .sort((a, b) => b.med - a.med);
+  const lead = rows[0];
+  const residRows = residuals.map((r) => `<tr><td>${esc(r.name)}</td><td>${esc(r.category)}</td><td>${fmt$(r.actual)}</td><td>${fmt$(r.predicted)}</td><td>${r.resid >= 0 ? '+' : ''}${r.resid.toFixed(2)}</td></tr>`).join('');
+  const multRows = multiples.map((m) => `<tr><td>${esc(m.category)}</td><td>${m.n}</td><td>${m.med.toFixed(2)}×</td></tr>`).join('');
   $('modelBody').innerHTML = `
   <div class="modelgrid">
     <div class="card"><h3>Leave-one-out metrics (n=128 priced, refit per fold)</h3>
@@ -490,6 +520,27 @@ function renderModel() {
         <li>Implied value prices a token as if the record stayed as it is. It says nothing about whether a token will launch.</li>
       </ul>
     </div>
+  </div>
+  <div class="modelgrid">
+    <div class="card"><h3>Largest leave-one-out misses (priced set)</h3>
+      <p class="honest">Each row holds one priced protocol out, refits radar-8 on the other 127, and compares the prediction with the recorded market cap. The residual is in log points: +1.00 means the protocol trades about 2.7× above what the model expects from its record.</p>
+      <table class="mtable"><tr><th>Protocol</th><th>Category</th><th>Actual</th><th>Predicted</th><th>Residual</th></tr>
+      ${residRows}
+      </table>
+      <p class="honest">These ten are where the model is most wrong, and they are shown rather than trimmed. A radar that hid its worst misses would look better and mean less.</p>
+    </div>
+    <div class="card"><h3>What the priced set pays per TVL dollar</h3>
+      <p class="honest">Median market-cap-to-TVL multiple among priced protocols, by category. This is the raw material the category and macro-family offsets are fitted from, before shrinkage and caps pull them toward zero.</p>
+      <table class="mtable"><tr><th>Category</th><th>n</th><th>Median mcap/TVL</th></tr>
+      ${multRows}
+      </table>
+      <p class="honest">Categories with one priced protocol show that protocol's own multiple; the model does not trust it at face value, which is why the fitted offsets are capped at ±0.14 log points.</p>
+    </div>
+  </div>
+  <div class="card"><h3>How to read the band, with the current leader</h3>
+    <p class="honest">The board value is a point estimate: the model's best single number for what a token would be worth if the protocol's record stayed as it is. The band around it runs from the 8th to the 92nd percentile of the priced set's leave-one-out residuals, blended toward the protocol's own category where that category has enough priced protocols to speak for itself.</p>
+    <p class="honest">For ${esc(lead.name)} (board #1), the point estimate is ${fmtFull(lead.value)} and the band runs ${fmt$(lead.bandLow)} to ${fmt$(lead.bandHigh)}, a ${(lead.bandHigh / lead.bandLow).toFixed(0)}× spread. Read that as: protocols with records like this one have traded anywhere in that range, and the model has no honest way to narrow it further from TVL, age, category and growth alone.</p>
+    <p class="honest">A narrow band is not a promise and a wide band is not a defect. The band width on the board can be sorted (Sort: band width) to find the claims the model makes most tightly, which are usually the large, old, Ethereum-first protocols with many priced neighbours.</p>
   </div>
   <div class="modelgrid">
     <div class="card"><h3>Category offsets + age slopes</h3>
